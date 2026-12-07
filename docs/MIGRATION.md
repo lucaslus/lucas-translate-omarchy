@@ -98,6 +98,13 @@ See [Development guide](DEVELOPMENT.md) for the current source layout.
 安装原生版之前的快照；否则直接删除共享的 `lucas-translate` 启动器或 Hyprland
 文件可能同时移除原有的桌面集成。
 
+完整安装成功后，支持图标集的 Omarchy 会额外安装以下模板：
+
+- `~/.config/omarchy/icons/papercraft/lucas-translate.svg.tpl`
+- `~/.config/omarchy/icons/arcade/lucas-translate.svg.tpl`
+
+回退或卸载时，将这两个文件与发布包 `assets/icons/` 下对应的模板比较，只移除确认由安装器新增且内容相同的文件。重新选择当前图标集即可让 Omarchy 更新生成的图标（`omarchy icons set "$(omarchy icons current --id)"`）。这两个模板路径遵循 Omarchy 的图标集约定，固定在 `~/.config` 下。
+
 用户数据和凭据不在上述安装备份中。回退或卸载时保留
 `~/.local/share/lucas-translate-omarchy/` 即可保留原生配置、历史和收藏；诊断日志
 位于 `~/.local/state/lucas-translate-omarchy/logs/`。如要清除数据，先单独备份，
