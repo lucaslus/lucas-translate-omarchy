@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -15,6 +16,7 @@ from plugin_files import copy_plugin
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_ID = 'lucas.translate'
 DESKTOP_ICON = Path('icons/hicolor/256x256/apps/lucas-translate.png')
+ICON_TEMPLATE = DESKTOP_ICON.with_suffix('.svg.tpl').name
 HYPR_INCLUDE = 'dofile(os.getenv("HOME") .. "/.config/hypr/lucas-translate.lua")'
 HYPR_COMMENT = '-- Lucas Translate floating panel and shortcuts'
 
@@ -156,6 +158,36 @@ def restore(owned_paths, shortcut_paths, saved, *, without_shortcuts, touched, p
         run('omarchy-shell', 'shell', 'reloadConfig', capture_output=True)
 
 
+def install_icon_templates(renderer, data):
+    # Omarchy uses this directory even with a custom XDG_CONFIG_HOME.
+    sets = Path.home() / '.config/omarchy/icons'
+    for name in ('papercraft', 'arcade'):
+        icon_set = sets / name
+        target = icon_set / ICON_TEMPLATE
+        if icon_set.is_symlink() or os.path.lexists(icon_set / '.git'):
+            continue
+        if os.path.lexists(target) or os.path.lexists(target.with_suffix('')):
+            continue
+        try:
+            icon_set.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix='lucas-icon-', dir=icon_set) as directory:
+                staged = Path(directory) / ICON_TEMPLATE
+                shutil.copy2(ROOT / 'assets/icons' / name / ICON_TEMPLATE, staged)
+                # Publish atomically without replacing a template created in the meantime.
+                os.link(staged, target)
+        except FileExistsError:
+            pass
+        except OSError as error:
+            print(f'Could not install the {name} icon template: {error}', file=sys.stderr)
+
+    environment = dict(os.environ, OMARCHY_PATH=str(renderer.parent.parent), XDG_DATA_HOME=str(data))
+    environment['PATH'] = str(renderer.parent) + os.pathsep + os.environ.get('PATH', os.defpath)
+    try:
+        run(str(renderer), env=environment, timeout=30)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f'Could not refresh Omarchy icons: {error}', file=sys.stderr)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--binary', type=Path, help='Use an already built backend')
@@ -166,6 +198,8 @@ def main():
     shell = Path(os.environ.get('OMARCHY_PATH', '/usr/share/omarchy')) / 'shell'
     if not (shell / 'Ui/BorderSurface.qml').is_file():
         raise SystemExit('This variant requires the Omarchy Quickshell plugin runtime.')
+    renderer = shell.parent / 'bin/omarchy-theme-set-icons'
+    icon_sets_supported = renderer.is_file() and os.access(renderer, os.X_OK)
     run('omarchy-shell', 'shell', 'ping', capture_output=True)
     require_unlocked()
     if args.binary:
@@ -217,7 +251,8 @@ def main():
         backup(hyprland_lua, saved / 'hyprland.lua')
     touched = {'plugin': False, 'shell': False, 'shortcuts': False}
     try:
-        install(binary, config, target, destination, desktop, icon, args.without_shortcuts, touched)
+        install(binary, config, target, destination, desktop, icon, args.without_shortcuts, touched,
+                icon_sets_supported=icon_sets_supported)
     except Exception:
         restore(
             owned_paths,
@@ -230,10 +265,12 @@ def main():
             had_hypr_include=had_hypr_include,
         )
         raise
+    if icon_sets_supported:
+        install_icon_templates(renderer, data)
     print(f'Native Omarchy plugin installed. Previous files: {saved}')
 
 
-def install(binary, config, target, destination, desktop, icon, without_shortcuts, touched):
+def install(binary, config, target, destination, desktop, icon, without_shortcuts, touched, *, icon_sets_supported):
     require_unlocked()
     with tempfile.TemporaryDirectory(prefix='lucas-native-install-', dir=target.parent.parent) as directory:
         staging = Path(directory) / PLUGIN_ID
@@ -261,8 +298,8 @@ def install(binary, config, target, destination, desktop, icon, without_shortcut
         shutil.copy2(ROOT / 'assets' / icon.name, staged_icon)
         staged_icon.replace(icon)
     icon_value = icon.stem
-    if icon != Path.home() / '.local/share' / DESKTOP_ICON:
-        # Omarchy's live icon index does not scan a custom XDG_DATA_HOME.
+    if not icon_sets_supported and icon != Path.home() / '.local/share' / DESKTOP_ICON:
+        # Older Omarchy icon indexes do not scan custom XDG_DATA_HOME directories.
         icon_value = str(icon).replace('\\', '\\\\').replace('\n', '\\n').replace('\r', '\\r').replace('\t', '\\t')
     desktop.parent.mkdir(parents=True, exist_ok=True)
     desktop.write_text('[Desktop Entry]\nType=Application\nName=Lucas Translate\nComment=Native Omarchy translation and local OCR\n'

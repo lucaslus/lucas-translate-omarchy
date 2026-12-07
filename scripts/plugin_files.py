@@ -11,9 +11,9 @@ def copy_plugin(source, destination):
     destination.mkdir(parents=True)
     for name in ('manifest.json', 'README.md', 'LICENSE'):
         shutil.copy2(source / name, destination / name)
-    for folder, suffixes in [('qml', {'.qml', '.js'}), ('assets', {'.png'})]:
+    for folder, suffixes in [('qml', ('.qml', '.js')), ('assets', ('.png', '.svg.tpl'))]:
         for path in (source / folder).rglob('*'):
-            if path.is_file() and path.suffix in suffixes:
+            if path.is_file() and path.name.endswith(suffixes):
                 target = destination / path.relative_to(source)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, target)

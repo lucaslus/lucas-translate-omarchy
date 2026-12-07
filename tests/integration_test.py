@@ -43,6 +43,7 @@ class Integration(unittest.TestCase):
                 names = {member.name for member in bundle.getmembers()}
                 prefix = 'lucas-translate-omarchy/'
                 for name in ['manifest.json', 'qml/Panel.qml', 'assets/logos/youdao.png', 'assets/lucas-translate.png',
+                             'assets/icons/papercraft/lucas-translate.svg.tpl', 'assets/icons/arcade/lucas-translate.svg.tpl',
                              'runtime/backend.sh', 'runtime/shortcuts.lua', 'scripts/install-omarchy-native.py',
                              'scripts/plugin_files.py', 'docs/MIGRATION.md', 'bin/lucas-translate-omarchy-backend']:
                     self.assertIn(prefix + name, names)
@@ -58,7 +59,7 @@ class Integration(unittest.TestCase):
                     self.assertEqual(path.read_bytes(), (ROOT / path.relative_to(staged)).read_bytes())
             subprocess.run([sys.executable, str(extracted / 'scripts/install-omarchy-native.py'), '--help'],
                            check=True, stdout=subprocess.PIPE, text=True)
-            self.installer_fixture(installer_root=extracted)
+            self.installer_fixture(installer_root=extracted, themed_icons=True)
 
     def test_selection_launcher_pins_source_without_window_title(self):
         with tempfile.TemporaryDirectory(prefix='lucas-selection-launch-') as directory:
@@ -73,7 +74,8 @@ class Integration(unittest.TestCase):
             self.assertEqual(json.loads(arguments[3]),{'action':'selection','source':{key:source[key] for key in ['address','pid','class']}})
 
     def installer_fixture(self, failure=None, initially_installed=True, stale_ui=False, installer_root=ROOT,
-                          custom_data=False, linked_icon=False, without_shortcuts=False, concurrent_user_edits=False):
+                          custom_data=False, linked_icon=False, without_shortcuts=False, concurrent_user_edits=False,
+                          themed_icons=False, existing_icon=None):
         """Run the actual transaction with every Shell/Hyprland command intercepted."""
         spec = importlib.util.spec_from_file_location('native_installer', installer_root / 'scripts/install-omarchy-native.py')
         installer = importlib.util.module_from_spec(spec); spec.loader.exec_module(installer)
@@ -84,6 +86,17 @@ class Integration(unittest.TestCase):
             desktop = data / 'applications/lucas-translate.desktop'
             icon = data / 'icons/hicolor/256x256/apps/lucas-translate.png'
             runtime = scratch / 'runtime/shell/Ui'; runtime.mkdir(parents=True); (runtime / 'BorderSurface.qml').write_text('fixture')
+            renderer = runtime.parents[1] / 'bin/omarchy-theme-set-icons'
+            icon_sets = home / '.config/omarchy/icons'
+            icon_sets_names = ('papercraft', 'arcade')
+            if themed_icons:
+                renderer.parent.mkdir()
+                renderer.write_text('#!/bin/sh\nexit 0\n')
+                renderer.chmod(0o755)
+            if existing_icon:
+                papercraft = icon_sets / 'papercraft'
+                papercraft.mkdir(parents=True)
+                (papercraft / existing_icon).write_text('existing user content')
             binary = scratch / 'backend'; binary.write_text('#!/bin/sh\nexit 0\n'); binary.chmod(0o755)
             target = config / 'omarchy/plugins/lucas.translate'
             shell_json = config / 'omarchy/shell.json'
@@ -152,6 +165,9 @@ class Integration(unittest.TestCase):
                     if concurrent_user_edits:
                         hyprland_lua.write_text(hyprland_lua.read_text() + '-- independent user bind\n')
                 if arguments[:2] == ('hyprctl', 'configerrors'): output = 'invalid config' if failure == 'shortcuts' else ''
+                if arguments == (str(renderer),):
+                    self.assertEqual(options['env']['XDG_DATA_HOME'], str(data))
+                    self.assertGreater(listed_after_rescan, 1)
                 return subprocess.CompletedProcess(arguments, 0, stdout=output, stderr='')
             environment = dict(HOME=str(home),XDG_CONFIG_HOME=str(config),XDG_DATA_HOME=str(data) if custom_data else '',
                                XDG_STATE_HOME=str(home / '.local/state'),OMARCHY_PATH=str(runtime.parents[1]))
@@ -184,6 +200,8 @@ class Integration(unittest.TestCase):
                     if linked_icon:
                         self.assertEqual(icon.readlink(), Path(original_icon.name))
                         self.assertEqual(original_icon.read_text(), 'original icon')
+                    self.assertFalse(icon_sets.exists())
+                    self.assertNotIn((str(renderer),), calls)
                 else:
                     installer.main()
                     self.assertTrue((target / 'manifest.json').is_file())
@@ -197,9 +215,22 @@ class Integration(unittest.TestCase):
                         self.assertIn('original hyprland.lua', (backups[0] / 'hyprland.lua').read_text())
                     else:
                         self.assertFalse((backups[0] / 'hyprland.lua').exists())
-                    icon_value = str(icon) if custom_data else 'lucas-translate'
+                    icon_value = str(icon) if custom_data and not themed_icons else 'lucas-translate'
                     self.assertIn(f'Icon={icon_value}', desktop.read_text().splitlines())
                     self.assertEqual(icon.read_bytes(), (ROOT / 'assets/lucas-translate.png').read_bytes())
+                    if themed_icons:
+                        self.assertEqual(calls.count((str(renderer),)), 1)
+                        for name in icon_sets_names:
+                            template = icon_sets / name / 'lucas-translate.svg.tpl'
+                            if name == 'papercraft' and existing_icon:
+                                self.assertEqual((template.parent / existing_icon).read_text(), 'existing user content')
+                                if existing_icon != template.name:
+                                    self.assertFalse(template.exists())
+                            else:
+                                self.assertEqual(template.read_bytes(),
+                                                 (ROOT / 'assets/icons' / name / template.name).read_bytes())
+                    else:
+                        self.assertFalse(icon_sets.exists())
                     if initially_installed:
                         self.assertEqual((backups[0] / 'icon').read_text(), 'original icon')
                     else:
@@ -212,6 +243,17 @@ class Integration(unittest.TestCase):
 
     def test_installer_first_install_uses_custom_xdg_data_home(self):
         self.installer_fixture(initially_installed=False, custom_data=True)
+
+    def test_themed_icon_resolves_by_name_with_custom_xdg_data_home(self):
+        self.installer_fixture(initially_installed=False, themed_icons=True, custom_data=True)
+
+    def test_installer_keeps_user_and_git_managed_icon_sets(self):
+        for existing_icon in ('lucas-translate.svg', 'lucas-translate.svg.tpl', '.git'):
+            with self.subTest(existing_icon=existing_icon):
+                self.installer_fixture(themed_icons=True, existing_icon=existing_icon)
+
+    def test_installer_failure_leaves_icon_sets_untouched(self):
+        self.installer_fixture('final', initially_installed=False, themed_icons=True)
 
     def test_installer_restarts_shell_when_ready_panel_has_stale_qml(self):
         self.installer_fixture(stale_ui=True)

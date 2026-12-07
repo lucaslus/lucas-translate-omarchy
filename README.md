@@ -74,6 +74,8 @@ python3 scripts/install-omarchy-native.py
 
 仅运行 `omarchy plugin add` 只会下载界面文件，不会安装本地翻译服务，完整安装和升级请运行上面的安装器。源码升级只需拉取最新代码后再运行一次 `python3 scripts/install-omarchy-native.py`。
 
+在支持图标集的 Omarchy 上，完整安装会为应用抽屉和 Dock 添加 Papercraft 与 Arcade 图标。Omarchy 会随当前主题重新配色。选择 Original、使用未提供 Lucas Translate 图标的图标集，或在旧版 Omarchy 上使用时，会显示官方应用图标。已有自定义图标和 Git 管理的图标集会保留。
+
 ## 卸载与数据位置
 
 - 只通过 `omarchy plugin add` 安装的界面文件，直接执行 `omarchy plugin remove lucas.translate` 即可移除。
@@ -107,6 +109,8 @@ Running `omarchy plugin add https://github.com/lucaslus/lucas-translate-omarchy.
 python3 scripts/install-omarchy-native.py
 ```
 
-Add `--without-shortcuts` to keep your existing Hyprland keybindings, or `--binary <path>` when installing from a release archive. Every modified file is backed up under `~/.local/state/lucas-translate-omarchy/install-backups/` before installation and restored automatically if a step fails.
+Add `--without-shortcuts` to keep your existing Hyprland keybindings, or `--binary <path>` when installing from a release archive. Managed files are backed up under `~/.local/state/lucas-translate-omarchy/install-backups/` before installation and restored automatically if a step fails.
+
+On Omarchy versions with icon sets, the full installer adds Papercraft and Arcade icons for the app launcher and dock. Omarchy draws them in the active theme’s colors. Original, icon sets without a Lucas Translate icon, and older Omarchy versions use the official app icon. Existing overrides and Git-managed icon sets are preserved.
 
 To remove a plugin added only via `omarchy plugin add`, run `omarchy plugin remove lucas.translate`. To remove a full installation, run `omarchy plugin disable lucas.translate`, restore or remove the managed files from your install backup as listed in [docs/MIGRATION.md](docs/MIGRATION.md#回退与卸载), and reload with `omarchy-shell shell rescanPlugins`, `omarchy-shell shell reloadConfig`, and `hyprctl reload`. Your personal history and settings under `~/.local/share/lucas-translate-omarchy/` stay untouched unless you delete that folder manually.
