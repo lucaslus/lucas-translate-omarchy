@@ -18,10 +18,18 @@ QtObject {
     property string from: "auto"
     property string to: "auto"
     property string requestId: ""
-    property string retryService: ""
+    property bool appendResults: false
+    property var lastQuery: null
     property var cards: []
     property var detection: ({})
     property var settings: ({})
+    readonly property string translationMode: settings.translation_mode || ""
+    readonly property bool canCompare: !!translationMode && ready && !busy && !captureBusy
+        && !!lastQuery && !!lastQuery.resolvedTarget && cards.length > 0
+        && text === lastQuery.text && from === lastQuery.from && to === lastQuery.to
+        && Model.enabledProviders(settings).some(function(provider) {
+            return !cards.some(function(card) { return card.service === provider })
+        })
     property var wantedOrder: null
     property bool orderSaving: false
     property int orderRevision: 0
@@ -76,6 +84,7 @@ QtObject {
     }
     function validSettings(value) {
         return object(value) && object(value.preferences) && typeof value.preferences.language === "string"
+            && (value.translation_mode === undefined || ["single", "multi"].indexOf(value.translation_mode) >= 0)
             && object(value.services) && object(value.ai) && object(value.official) && object(value.routing)
             && typeof value.ai.enabled === "boolean" && typeof value.ai.base_url === "string" && typeof value.ai.model === "string"
             && typeof value.ai.has_api_key === "boolean" && typeof value.official.has_api_key === "boolean"
@@ -85,7 +94,7 @@ QtObject {
     }
     function validReply(method, value) {
         if (!object(value) && !Array.isArray(value) && typeof value !== "string") return false
-        if (method === "settings" || /^(preferences|routing|ai|official|usage)\.save$/.test(method) || method === "service.set") return validSettings(value)
+        if (method === "settings" || /^(preferences|routing|ai|official|usage|translation\.mode)\.save$/.test(method) || method === "service.set") return validSettings(value)
         if (/^shortcuts\./.test(method)) return object(value) && object(value.shortcuts) && object(value.conflicts)
         if (method === "service.order") return object(value) && Model.validOrder(value.order)
         if (method === "history.list" || method === "favorites.list") return Array.isArray(value) && value.every(function(row) {
@@ -133,8 +142,12 @@ QtObject {
             if (!busy || event.request_id !== requestId) return
             if (event.kind === "start") {
                 if (!strings(event.data.services) || event.data.services.length > 8 || new Set(event.data.services).size !== event.data.services.length) { error = tr("unavailable"); return }
-                detection = event.data
-                cards = Model.ordered(Model.start(cards, event.data.services, retryService),serviceOrder)
+                if (!appendResults) {
+                    detection = event.data
+                    if (lastQuery && typeof event.data.to === "string")
+                        lastQuery = Object.assign({}, lastQuery, {resolvedTarget:event.data.to})
+                }
+                cards = Model.ordered(Model.start(cards, event.data.services, appendResults),serviceOrder)
             } else if (event.kind === "result") {
                 var result = event.data
                 if (typeof result.service !== "string" || !strings(result.paragraphs)
@@ -203,12 +216,24 @@ QtObject {
     }
     function translate(value, only) {
         if (!ready || !String(value).trim()) return
+        if (!only) lastQuery = {text:value, from:from, to:to}
+        var retry = only && lastQuery && lastQuery.text === value ? lastQuery : null
+        sendTranslation("translate", {text:value, from:retry ? retry.from : from,
+                        to:retry && retry.resolvedTarget ? retry.resolvedTarget : to, only:only || null})
+    }
+    function compareTranslations() {
+        if (!canCompare) return
+        sendTranslation("translate.compare", {text:lastQuery.text, from:lastQuery.from, to:lastQuery.resolvedTarget,
+                        exclude:cards.map(function(card) { return card.service })})
+    }
+    function sendTranslation(method, params) {
         stop()
         var epoch = translationEpoch
-        text = value; error = ""; notice = ""; busy = true; retryService = only || ""
+        text = params.text; error = ""; notice = ""; busy = true
+        appendResults = method === "translate.compare" || !!params.only
         streamDeadline = Date.now() + streamTimeoutMs
-        if (!only) cards = []
-        requestId = request("translate", {text:value, from:from, to:to, only:only || null}, function(ok) {
+        if (!appendResults) cards = []
+        requestId = request(method, params, function(ok) {
             if (epoch !== translationEpoch) return
             if (!ok) { busy = false; streamDeadline = 0; cards = Model.finish(cards, error) }
         })
@@ -220,7 +245,7 @@ QtObject {
         cards = Model.finish(cards, tr("interrupted"))
     }
     property int captureEpoch: 0
-    function clear() { captureEpoch++; captureBusy = false; stop(); text = ""; cards = []; detection = ({}); error = ""; notice = "" }
+    function clear() { captureEpoch++; captureBusy = false; stop(); text = ""; cards = []; lastQuery = null; detection = ({}); error = ""; notice = "" }
     function capture(action, source) {
         if (!ready || captureBusy) return
         if (action === "selection") clear()

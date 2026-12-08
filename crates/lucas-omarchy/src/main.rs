@@ -26,6 +26,7 @@ struct Query {
     #[serde(default = "automatic")]
     to: String,
     only: Option<String>,
+    exclude: Option<Vec<String>>,
 }
 fn automatic() -> String {
     "auto".into()
@@ -40,7 +41,8 @@ fn decode<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, String> {
 fn settings() -> Result<Value, String> {
     Ok(
         json!({"preferences":config::preferences()?,"services":config::load_services()?,
-        "routing":config::load_routing()?,"ai":config::load_ai_config()?,"official":config::official_view()?,"usage":config::load_usage()?}),
+        "routing":config::load_routing()?,"ai":config::load_ai_config()?,"official":config::official_view()?,
+        "usage":config::load_usage()?,"translation_mode":config::translation_mode()?}),
     )
 }
 
@@ -68,6 +70,10 @@ fn command(request: Request) -> Result<Value, String> {
     match request.method.as_str() {
         "settings" => settings(),
         "catalog" => Ok(json!(translation::catalog())),
+        "translation.mode.save" => {
+            config::save_translation_mode(decode(p["mode"].clone())?)?;
+            settings()
+        }
         "service.order" => {
             Ok(json!({"order":config::save_service_order(decode(p["order"].clone())?)?}))
         }
@@ -145,14 +151,28 @@ fn command(request: Request) -> Result<Value, String> {
 async fn dispatch(request: Request, sink: EventSink, plugin: PathBuf) {
     let id = request.id.clone();
     let result = match request.method.as_str() {
-        "translate" => decode::<Query>(request.params).and_then(|q| {
+        "translate" | "translate.compare" => decode::<Query>(request.params).and_then(|q| {
             const LANGS: &[&str] = &[
                 "auto", "zh-Hans", "zh-Hant", "en", "ja", "ko", "fr", "de", "ru", "es",
             ];
             if !LANGS.contains(&q.from.as_str()) || !LANGS.contains(&q.to.as_str()) {
                 return Err("Unsupported language".into());
             }
-            translation::start(sink.clone(), id.clone(), q.text, q.from, q.to, q.only)?;
+            let selection = match (request.method.as_str(), q.only, q.exclude) {
+                ("translate", None, None) => translation::Selection::Default,
+                ("translate", Some(name), None) => translation::Selection::Only(name),
+                ("translate.compare", None, Some(exclude))
+                    if !exclude.is_empty()
+                        && exclude.len() <= config::SERVICE_ORDER.len()
+                        && exclude
+                            .iter()
+                            .all(|name| config::SERVICE_ORDER.contains(&name.as_str())) =>
+                {
+                    translation::Selection::Compare(exclude)
+                }
+                _ => return Err("Invalid parameters".into()),
+            };
+            translation::start(sink.clone(), id.clone(), q.text, q.from, q.to, selection)?;
             Ok(json!({"started":true}))
         }),
         "cancel" => {

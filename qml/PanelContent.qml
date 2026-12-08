@@ -160,6 +160,16 @@ Ui.BorderSurface {
                         }
                     }
                 }
+                NativeButton {
+                    objectName: "compareTranslations"
+                    visible: !!frame.controller.service && frame.controller.service.canCompare
+                    text: frame.controller.tr("compareTranslations")
+                    tooltipText: frame.controller.tr("compareTranslationsHelp")
+                    focusable: true
+                    foreground: Commons.Color.popups.text
+                    Layout.alignment: Qt.AlignRight
+                    onClicked: { frame.controller.service.compareTranslations(); frame.focusInput() }
+                }
                 Item {
                     Layout.fillWidth: true; Layout.fillHeight: true
                     clip: true

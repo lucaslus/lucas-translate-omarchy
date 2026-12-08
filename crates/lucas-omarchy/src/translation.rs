@@ -119,13 +119,20 @@ fn emit(app: &EventSink, token: &CancellationToken, id: &str, kind: &str, data: 
         );
     }
 }
+/// Selects providers for a regular query, a per-provider retry, or a comparison.
+pub enum Selection {
+    Default,
+    Only(String),
+    Compare(Vec<String>),
+}
+
 pub fn start(
     app: EventSink,
     id: String,
     text: String,
     from: String,
     to: String,
-    only: Option<String>,
+    selection: Selection,
 ) -> Result<(), String> {
     if id.is_empty() || id.len() > 128 {
         return Err("请求编号无效".into());
@@ -144,7 +151,7 @@ pub fn start(
     tokio::spawn(async move {
         let outcome = tokio::select! {
             _ = token.cancelled() => return,
-            r = tokio::time::timeout(std::time::Duration::from_secs(65), run(&app,&token,&id,text,from,to,only)) => r,
+            r = tokio::time::timeout(std::time::Duration::from_secs(65), run(&app,&token,&id,text,from,to,selection)) => r,
         };
         match outcome {
             Ok(Ok(())) => {}
@@ -185,20 +192,19 @@ async fn run(
     text: String,
     from: String,
     to: String,
-    only: Option<String>,
+    selection: Selection,
 ) -> Result<(), String> {
-    let (ai, routing, toggles) = tokio::task::spawn_blocking(config::snapshot)
+    let config = tokio::task::spawn_blocking(config::snapshot)
         .await
         .map_err(|_| "读取设置失败")??;
     if token.is_cancelled() {
         return Ok(());
     }
-    let mut services = tokio::task::spawn_blocking(move || crate::build_services(&ai, &toggles))
-        .await
-        .map_err(|_| "加载服务失败")?;
-    let usage = tokio::task::spawn_blocking(config::load_usage)
-        .await
-        .map_err(|_| "读取设置失败")??;
+    let mut services =
+        tokio::task::spawn_blocking(move || crate::build_services(&config.ai, &config.services))
+            .await
+            .map_err(|_| "加载服务失败")?;
+    let usage = config.usage;
     services.sort_by_key(|service| {
         usage
             .service_order
@@ -206,13 +212,23 @@ async fn run(
             .position(|name| name == service.name())
             .unwrap_or(usize::MAX)
     });
-    if let Some(name) = &only {
-        services.retain(|s| s.name() == name);
+    match &selection {
+        Selection::Default if config.mode == config::TranslationMode::Single => {
+            services.truncate(1)
+        }
+        Selection::Default => {}
+        Selection::Only(name) => services.retain(|service| service.name() == name),
+        Selection::Compare(exclude) => {
+            services.retain(|service| exclude.iter().all(|name| name != service.name()));
+        }
     }
     if services.is_empty() {
+        if matches!(selection, Selection::Compare(_)) {
+            return Err("No other enabled translation services".into());
+        }
         return Err("没有启用的翻译服务，请在偏好设置中开启并完成配置".into());
     }
-    let (source, target, detection) = resolve_languages(&text, &from, &to, &routing);
+    let (source, target, detection) = resolve_languages(&text, &from, &to, &config.routing);
     emit(
         app,
         token,
@@ -286,7 +302,7 @@ async fn run(
             results.push(result);
         }
     }
-    if only.is_none() && usage.history_enabled && !token.is_cancelled() {
+    if matches!(selection, Selection::Default) && usage.history_enabled && !token.is_cancelled() {
         results.sort_by_key(|result| {
             usage
                 .service_order

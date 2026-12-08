@@ -75,9 +75,18 @@ pub struct AiUpdate {
     #[serde(default)]
     pub clear_key: bool,
 }
+/// Controls how many enabled services a regular translation runs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TranslationMode {
+    Single,
+    #[default] // Profiles saved before this setting ran every enabled service.
+    Multi,
+}
 #[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 struct Document {
+    translation_mode: TranslationMode,
     usage: UsageConfig,
     official: OfficialDocument,
     preferences: Preferences,
@@ -94,6 +103,8 @@ struct Document {
     #[serde(flatten)]
     extra: serde_json::Map<String, serde_json::Value>,
 }
+pub const SERVICE_ORDER: [&str; 5] = ["YoudaoDict", "DeepLApi", "AI", "Bing", "DeepLFree"];
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UsageConfig {
@@ -107,9 +118,7 @@ pub struct UsageConfig {
 impl Default for UsageConfig {
     fn default() -> Self {
         Self {
-            service_order: ["YoudaoDict", "DeepLApi", "AI", "Bing", "DeepLFree"]
-                .map(String::from)
-                .to_vec(),
+            service_order: SERVICE_ORDER.map(String::from).to_vec(),
             history_enabled: true,
             history_days: 0,
             history_limit: 0,
@@ -120,6 +129,17 @@ impl Default for UsageConfig {
 }
 pub fn load_usage() -> Result<UsageConfig, String> {
     with_store(|s| Ok(s.load()?.usage))
+}
+pub fn translation_mode() -> Result<TranslationMode, String> {
+    with_store(|s| Ok(s.load()?.translation_mode))
+}
+pub fn save_translation_mode(mode: TranslationMode) -> Result<(), String> {
+    with_store(|s| {
+        s.update(|d| {
+            d.translation_mode = mode;
+            Ok(())
+        })
+    })
 }
 fn normalize_service_order(order: &mut Vec<String>) {
     let defaults = UsageConfig::default().service_order;
@@ -323,6 +343,13 @@ struct Store {
     cached: Option<Document>,
     secret: Option<(String, String)>,
 }
+pub struct TranslationConfig {
+    pub ai: AiConfig,
+    pub routing: RoutingConfig,
+    pub services: ServiceToggles,
+    pub usage: UsageConfig,
+    pub mode: TranslationMode,
+}
 fn normalize_base_url(value: &str) -> String {
     value.trim().trim_end_matches('/').to_string()
 }
@@ -453,7 +480,7 @@ impl Store {
         }
         Ok(())
     }
-    fn snapshot(&mut self) -> Result<(AiConfig, RoutingConfig, ServiceToggles), String> {
+    fn snapshot(&mut self) -> Result<TranslationConfig, String> {
         let d = self.load()?;
         let mut error = None;
         let key = if d.enabled && secret_matches_endpoint(&d) {
@@ -476,17 +503,19 @@ impl Store {
             String::new()
         };
         // An unavailable credential affects AI only, not unrelated providers.
-        Ok((
-            AiConfig {
+        Ok(TranslationConfig {
+            ai: AiConfig {
                 enabled: d.enabled,
                 base_url: d.base_url,
                 api_key: key,
                 model: d.model,
                 error,
             },
-            d.routing,
-            d.services,
-        ))
+            routing: d.routing,
+            services: d.services,
+            usage: d.usage,
+            mode: d.translation_mode,
+        })
     }
 }
 fn validate_ai(c: &AiUpdate) -> Result<(), String> {
@@ -586,7 +615,7 @@ pub fn save_routing(c: RoutingConfig) -> Result<(), String> {
         })
     })
 }
-pub fn snapshot() -> Result<(AiConfig, RoutingConfig, ServiceToggles), String> {
+pub fn snapshot() -> Result<TranslationConfig, String> {
     with_store(Store::snapshot)
 }
 #[cfg(test)]
@@ -723,10 +752,10 @@ mod tests {
             secret_id: Some("missing".into()),
             ..Document::default()
         });
-        let (ai, _, services) = s.snapshot().unwrap();
-        assert!(ai.error.is_some());
-        assert!(ai.api_key.is_empty());
-        assert!(services.bing);
+        let config = s.snapshot().unwrap();
+        assert!(config.ai.error.is_some());
+        assert!(config.ai.api_key.is_empty());
+        assert!(config.services.bing);
     }
     #[test]
     fn failed_replacement_preserves_old_document_and_credential() {
@@ -774,7 +803,7 @@ mod tests {
         })
         .unwrap();
         assert!(s.ai_view().unwrap().has_api_key);
-        assert_eq!(s.snapshot().unwrap().0.api_key, "provider-a-secret");
+        assert_eq!(s.snapshot().unwrap().ai.api_key, "provider-a-secret");
         // Switching to Provider B with an empty key must clear Provider A's key.
         s.ai_save(AiUpdate {
             enabled: true,
@@ -785,7 +814,7 @@ mod tests {
         })
         .unwrap();
         assert!(!s.ai_view().unwrap().has_api_key);
-        assert!(s.snapshot().unwrap().0.api_key.is_empty());
+        assert!(s.snapshot().unwrap().ai.api_key.is_empty());
         assert!(s.vault.get(&old_id).is_err());
     }
     #[test]
@@ -805,6 +834,6 @@ mod tests {
         doc.base_url = "https://provider-b.example/v1".into();
         s.cached = Some(doc);
         assert!(!s.ai_view().unwrap().has_api_key);
-        assert!(s.snapshot().unwrap().0.api_key.is_empty());
+        assert!(s.snapshot().unwrap().ai.api_key.is_empty());
     }
 }

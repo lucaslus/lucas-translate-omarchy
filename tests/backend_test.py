@@ -125,14 +125,55 @@ class NativeBackend(unittest.TestCase):
         history = self.call('history.list')
         self.assertEqual(history[0]['text'], 'quotes " and\nnewlines')
 
-    def translation(self,text):
-        identity=self.send('translate',{'text':text,'from':'en','to':'zh-Hans'})
+    def translation(self, text, method='translate', **request_options):
+        identity = self.send(method, {'text': text, 'from': 'en', 'to': 'zh-Hans', **request_options})
         events=[]
         while True:
             message=self.messages.get(timeout=8)
+            if message.get('id') == identity:
+                self.assertTrue(message['ok'], message)
             if message.get('event')=='translation' and message['data']['request_id']==identity:
                 events.append(message['data'])
                 if events[-1]['kind']=='done': return events
+
+    def test_quick_mode_and_manual_comparison_keep_one_history_entry(self):
+        # No key is configured for DeepL API, so only the loopback AI can make network requests.
+        path = self.home / '.local/share/lucas-translate-omarchy/config.json'
+        previous = json.loads(path.read_text())
+        previous['services']['deepl_api'] = True
+        path.write_text(json.dumps(previous))
+        settings = self.call('settings')
+        self.assertEqual(settings.get('translation_mode'), 'multi')
+        order = ['YoudaoDict', 'AI', 'DeepLApi', 'Bing', 'DeepLFree']
+        self.call('service.order', {'order': order})
+        updated = self.call('translation.mode.save', {'mode': 'single'})
+        self.assertEqual(updated['translation_mode'], 'single')
+        self.assertEqual(json.loads(path.read_text())['translation_mode'], 'single')
+        self.call('usage.save', updated['usage'])
+        self.assertEqual(self.call('settings')['translation_mode'], 'single')
+
+        query = 'quick-and-compare'
+        quick = self.translation(query)
+        self.assertEqual(quick[0]['data']['services'], ['AI'])
+        compare = self.translation(query, method='translate.compare', exclude=['AI'])
+        self.assertEqual(compare[0]['data']['services'], ['DeepLApi'])
+        self.assertEqual([event['data']['service'] for event in compare if event['kind'] == 'result'], ['DeepLApi'])
+        exhausted = self.translation(query, method='translate.compare', exclude=['AI', 'DeepLApi'])
+        self.assertEqual([event['kind'] for event in exhausted], ['error', 'done'])
+        history = self.call('history.list')
+        self.assertEqual([(row['text'], row['service']) for row in history], [(query, 'AI')])
+
+        self.call('translation.mode.save', {'mode': 'multi'})
+        multi = self.translation('parallel query')
+        self.assertEqual(multi[0]['data']['services'], ['AI', 'DeepLApi'])
+
+    def test_comparison_rejects_missing_or_unknown_previously_requested_services(self):
+        for selector in ({}, {'exclude': None}, {'exclude': []}, {'exclude': ['Unknown']},
+                         {'only': 'AI', 'exclude': ['AI']}):
+            with self.subTest(selector=selector):
+                reply = self.reply(self.send('translate.compare', {'text': 'comparison', **selector}))
+                self.assertFalse(reply['ok'], reply)
+        self.assertEqual(self.call('history.list'), [])
 
     def test_streaming_is_incremental_and_utf8_safe(self):
         events=self.translation('stream fixture')
