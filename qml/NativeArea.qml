@@ -7,6 +7,11 @@ import "Typography.js" as Typography
 
 TextArea {
     id: root
+    property string editMenuLanguage: "en"
+    ContextMenu.menu: NativeTextEditMenu {
+        editor: root
+        language: root.editMenuLanguage
+    }
     implicitWidth: Commons.Style.spacing.dropdownWidth
     Keys.priority: Keys.BeforeItem
     activeFocusOnTab: true

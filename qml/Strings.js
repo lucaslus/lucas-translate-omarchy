@@ -12,6 +12,8 @@ var labels = {
     loading: ["Translating…", "翻译中…"], empty: ["Select text, capture a region, or enter a query.", "划词、框选截图，或输入文字开始翻译。"],
     enterHint: ["Enter to translate · Shift+Enter for a new line", "回车翻译 · Shift+Enter 换行"],
     copy: ["Copy", "复制"], copied: ["Copied", "已复制"], favorite: ["Favorite", "收藏"], saved: ["Saved", "已保存"],
+    redo: ["Redo", "重做"], cut: ["Cut", "剪切"], paste: ["Paste", "粘贴"],
+    deleteSelection: ["Delete", "删除"], selectAll: ["Select All", "全选"],
     retry: ["Retry", "重试"], remove: ["Remove", "移除"], save: ["Save", "保存"], more: ["Load more", "加载更多"],
     moreResults: ["More translations below", "下方还有译文"],
     language: ["Interface language", "界面语言"], system: ["System", "跟随系统"],
