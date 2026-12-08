@@ -37,6 +37,9 @@ fn initialize(c: &Connection) -> rusqlite::Result<()> {
         CREATE TABLE IF NOT EXISTS favorites (
         id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, result TEXT NOT NULL,
         service TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS glossary (
+        target_language TEXT NOT NULL, source TEXT COLLATE NOCASE NOT NULL, target TEXT NOT NULL,
+        PRIMARY KEY (target_language, source));
         CREATE INDEX IF NOT EXISTS idx_history_created ON history(created_at DESC);
         CREATE INDEX IF NOT EXISTS idx_favorites_created ON favorites(created_at DESC);",
     )?;
@@ -52,7 +55,9 @@ fn initialize(c: &Connection) -> rusqlite::Result<()> {
     }
     Ok(())
 }
-fn with_conn<T>(f: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> Result<T, String> {
+pub(crate) fn with_conn<T>(
+    f: impl FnOnce(&Connection) -> rusqlite::Result<T>,
+) -> Result<T, String> {
     let mut s = STORE
         .get()
         .ok_or("存储尚未初始化")?

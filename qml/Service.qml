@@ -70,6 +70,7 @@ QtObject {
     function object(value) { return value !== null && typeof value === "object" && !Array.isArray(value) }
     function strings(value) { return Array.isArray(value) && value.every(function(item) { return typeof item === "string" }) }
     function optionalString(value) { return value === undefined || value === null || typeof value === "string" }
+    function validTechnicalWarnings(value) { return value === undefined || (strings(value) && value.length <= 8) }
     function validFailure(value) {
         return value === undefined || value === null || (object(value) && typeof value.code === "string"
             && (value.retry_at_ms === undefined || value.retry_at_ms === null || (typeof value.retry_at_ms === "number" && isFinite(value.retry_at_ms) && value.retry_at_ms >= 0)))
@@ -88,9 +89,14 @@ QtObject {
         if (method === "settings" || /^(preferences|routing|ai|official|usage)\.save$/.test(method) || method === "service.set") return validSettings(value)
         if (/^shortcuts\./.test(method)) return object(value) && object(value.shortcuts) && object(value.conflicts)
         if (method === "service.order") return object(value) && Model.validOrder(value.order)
+        if (/^glossary\./.test(method)) return object(value) && Number.isInteger(value.count) && value.count >= 0 && value.count <= 1000
         if (method === "history.list" || method === "favorites.list") return Array.isArray(value) && value.every(function(row) {
             return object(row) && typeof row.id === "number" && typeof row.text === "string" && typeof row.result === "string" && typeof row.service === "string"
-                && (row.details === undefined || (Array.isArray(row.details) && row.details.length <= 8 && row.details.every(function(card) { return object(card) && typeof card.service === "string" && strings(card.paragraphs) && optionalString(card.text) && optionalString(card.error) && validFailure(card.failure) })))
+                && (row.details === undefined || (Array.isArray(row.details) && row.details.length <= 8 && row.details.every(function(card) {
+                    return object(card) && typeof card.service === "string" && strings(card.paragraphs)
+                        && optionalString(card.text) && optionalString(card.error)
+                        && validFailure(card.failure) && validTechnicalWarnings(card.technical_warnings)
+                })))
         })
         if (method === "favorite.status" || method === "favorite.toggle") return object(value) && (value.id === null || (typeof value.id === "number" && isFinite(value.id) && value.id > 0 && Math.floor(value.id) === value.id))
         if (method === "logs.directory") return typeof value === "string"
@@ -138,7 +144,7 @@ QtObject {
             } else if (event.kind === "result") {
                 var result = event.data
                 if (typeof result.service !== "string" || !strings(result.paragraphs)
-                    || !validFailure(result.failure)
+                    || !validFailure(result.failure) || !validTechnicalWarnings(result.technical_warnings)
                     || ![result.text,result.error,result.pinyin,result.detected_from,result.detected_to].every(optionalString)
                     || !cards.some(function(card) { return card.service === result.service && card.pending })
                     || (result.dictionary_help && (!object(result.dictionary_help) || !strings(result.dictionary_help.suggestions)))

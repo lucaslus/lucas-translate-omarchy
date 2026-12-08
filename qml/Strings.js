@@ -17,6 +17,12 @@ var labels = {
     language: ["Interface language", "界面语言"], system: ["System", "跟随系统"],
     theme: ["Appearance follows Omarchy’s current theme and display settings.", "外观跟随 Omarchy 当前主题与显示设置。"],
     services: ["Translation services", "翻译服务"], ai: ["AI translation", "AI 翻译"], official: ["DeepL API", "DeepL 官方 API"],
+    glossary: ["Local glossary", "本地术语表"],
+    glossaryHelp: ["Import a UTF-8 CSV with source and target columns. Target language defaults to Simplified Chinese. Matching entries are sent with AI translation requests.", "导入含 source、target 列的 UTF-8 CSV，目标语言默认为简体中文。AI 翻译请求会附带命中的词条。"],
+    importGlossary: ["Import CSV", "导入 CSV"], csvFiles: ["CSV files (*.csv)", "CSV 文件 (*.csv)"],
+    clearGlossary: ["Clear glossary", "清空术语表"], confirmGlossaryClear: ["Confirm clear", "确认清空"],
+    glossaryImported: ["Glossary imported", "已导入术语表"], glossaryCleared: ["Glossary cleared", "已清空术语表"],
+    technicalReview: ["Check these source values or symbols: %1", "请核对原文中的数值或符号：%1"],
     endpoint: ["Base URL", "服务地址"], model: ["Model", "模型"], apiKey: ["API key", "API 密钥"],
     keyStored: ["Saved", "已保存"], keyEmpty: ["Optional", "可选"],
     deleteKey: ["Clear saved key", "清除已存密钥"], pro: ["DeepL Pro account", "DeepL Pro 账户"],
@@ -56,6 +62,10 @@ function text(key, language) {
 
 function days(count, language) {
     return language === "zh-CN" ? (count + " 天") : (count + " days")
+}
+
+function glossaryCount(count, language) {
+    return language === "zh-CN" ? (count + " 条本地术语") : (count + (count === 1 ? " local entry" : " local entries"))
 }
 
 function languageName(code, language) {
@@ -118,6 +128,13 @@ function message(value,language) {
         "Unsupported language": ["Unsupported language.", "不支持的语言。"],
         "Invalid parameters": ["Invalid request parameters.", "请求参数无效。"],
         "Command failed": ["The operation failed. Retry.", "操作未完成，请重试。"],
+        "Select a local glossary CSV file": ["Select a local glossary CSV file.", "请选择本地术语表 CSV 文件。"],
+        "Cannot read glossary CSV": ["Could not read the glossary CSV.", "无法读取术语表 CSV。"],
+        "Glossary CSV exceeds 256 KiB": ["Glossary CSV exceeds 256 KiB.", "术语表 CSV 超过 256 KiB。"],
+        "Invalid glossary header": ["Expected CSV columns source,target or source,target,target_language.", "CSV 表头应为 source,target 或 source,target,target_language。"],
+        "Glossary CSV contains no entries": ["Glossary CSV contains no entries.", "术语表 CSV 没有词条。"],
+        "Too many glossary entries": ["A glossary can contain up to 1,000 entries.", "术语表最多支持 1000 条。"],
+        "Could not load glossary": ["Glossary unavailable. Translation continued without glossary hints.", "无法读取术语表，本次翻译未附带术语提示。"],
         // Config validation & keyring
         "Invalid service order": ["Invalid service order.", "服务顺序无效。"],
         "Invalid usage settings": ["Invalid usage settings.", "使用偏好无效。"],
@@ -238,6 +255,8 @@ function message(value,language) {
         "Required desktop tool is unavailable": ["A required desktop tool is unavailable.", "缺少必需的桌面工具。"]
     }
     if (known[value]) return known[value][idx]
+    var glossaryRow = value.match(/^Invalid glossary row ([0-9]+)$/)
+    if (glossaryRow) return zh ? ("术语表第 " + glossaryRow[1] + " 行无效。") : ("Invalid glossary CSV row " + glossaryRow[1] + ".")
     // Parametric shortcut validation and conflict messages from runtime/shortcuts.py.
     var dup = value.match(/^(.+) 与本应用的其他操作重复，请重新设置$/)
     if (dup) return zh ? value : (dup[1] + " is already used by another action. Choose a different shortcut.")

@@ -18,3 +18,6 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"
 tokio-util = "0.7"
 zbus = { version = "4.4", default-features = false, features = ["tokio"] }
 wl-clipboard-rs = "=0.9.3"
+csv = "1.4"
+regex = "1.12"
+libc = "0.2"

@@ -1,12 +1,16 @@
 use crate::config;
 use lucas_core::services::{
-    bing_free::BingFree, deepl_free::DeepLFree, openai_compat::OpenAiCompat,
-    youdao_dict::YoudaoDict, TranslateService,
+    bing_free::BingFree,
+    deepl_free::DeepLFree,
+    openai_compat::{GlossaryTerm, OpenAiCompat},
+    youdao_dict::YoudaoDict,
+    TranslateService,
 };
 
 pub fn build_services(
     ai: &config::AiConfig,
     toggles: &config::ServiceToggles,
+    glossary: Vec<GlossaryTerm>,
 ) -> Vec<Box<dyn TranslateService>> {
     let mut services: Vec<Box<dyn TranslateService>> = Vec::new();
     if toggles.youdao {
@@ -31,11 +35,10 @@ pub fn build_services(
         }) {
             services.push(Box::new(UnavailableAi(error)));
         } else {
-            services.push(Box::new(OpenAiCompat::new(
-                ai.base_url.clone(),
-                ai.api_key.clone(),
-                ai.model.clone(),
-            )));
+            services.push(Box::new(
+                OpenAiCompat::new(ai.base_url.clone(), ai.api_key.clone(), ai.model.clone())
+                    .with_glossary(glossary),
+            ));
         }
     }
     services

@@ -146,7 +146,33 @@ ShellRoot {
         {name:"history-retranslate",run:function() { var record=item("recordsView").rows[0]; click("record.translate."+record.id); waitFor(function() { return controller.page === "translate" && !service.busy },"Retranslate failed"); check(service.text === record.text,"Wrong history text") }},
         {name:"favorite-tab-and-remove",run:function() { page("favorites"); waitFor(function() { return item("recordsView").rows.length === 1 },"Favorites missing"); var button=item("record.favorite."+item("recordsView").rows[0].id); check(button.filled && button.text==="" && button.tooltipText===service.tr("remove"),"Saved favorite icon is not distinct"); click(button.objectName); waitFor(function() { return item("recordsView").rows.length === 0 },"Favorite removal failed") }},
         {name:"history-clear-two-step-confirmation",run:function() { page("history"); waitFor(function() { return item("recordsView").rows.length > 0 },"History missing"); var before=rpc("tests.state").history_count; click("clearHistory"); check(item("recordsView").confirmClear,"No confirmation"); check(rpc("tests.state").history_count === before,"Deleted before confirmation"); click("clearHistory"); waitFor(function() { return item("recordsView").rows.length === 0 },"History clear failed") }},
+        {name:"technical-review-is-shown-as-plain-text-on-the-result",run:function() {
+            query("technical review")
+            var review=item("technicalReview.Bing")
+            check(review.visible && review.text.indexOf("5 MPa") >= 0 && review.text.indexOf("Nu") >= 0,"Technical review missing")
+            check(review.textFormat === Text.PlainText,"Technical review used rich text")
+            check(!item("technicalReview.YoudaoDict").visible,"Review appeared on a different provider")
+        }},
         {name:"settings-tab-and-service-toggle",run:function() { page("settings"); var before=service.settings.services.bing; click("service.bing"); waitFor(function() { return service.settings.services.bing !== before },"Service toggle failed") }},
+        {name:"glossary-import-status-and-confirmed-clear",run:function() {
+            var glossary=item("glossarySettings")
+            waitFor(function() { return glossary.count === 0 },"Glossary status missing")
+            click("glossary.import")
+            var picker=driver.findChild(glossary,"glossaryFileDialog")
+            check(picker && picker.visible,"Glossary file picker did not open")
+            picker.reject()
+            waitFor(function() { return !picker.visible },"Glossary file picker did not close")
+            driver.wait(100)
+            var url="file:///tmp/fixture%20glossary.csv"
+            glossary.importFile(url)
+            waitFor(function() { return glossary.count === 2 },"Glossary count was not updated after import")
+            var state=rpc("tests.state")
+            check(state.last["glossary.import"].url===url,"Selected file URL was not passed to the backend")
+            click("glossary.clear")
+            check(rpc("tests.state").counts["glossary.clear"] === undefined,"Glossary cleared before confirmation")
+            click("glossary.clear")
+            waitFor(function() { return glossary.count === 0 },"Confirmed clear did not update the glossary")
+        }},
         {name:"settings-ai-off-collapses-form",run:function() { check(!item("ai.form").visible && !item("ai.key").visible && !item("ai.endpoint").visible,"Disabled AI exposes fields") }},
         {name:"rule-add-reorder-remove",run:function() { var settings=item("settingsView"); var before=settings.routingRules.length; click("rule.add"); check(settings.routingRules.length === before+1,"Rule not added"); var first=settings.routingRules[0].from; click("rule.down.0"); check(settings.routingRules[1].from === first,"Rule not moved"); click("rule.remove."+before); check(settings.routingRules.length === before,"Rule not removed") }},
         {name:"rule-dropdown-and-save",run:function() { choose("rule.to.0","fr"); click("rule.save"); waitFor(function() { return !item("settingsView").saving },"Rules not saved"); check(service.settings.routing.rules[0].to === "fr","Edited rule not persisted") }},
