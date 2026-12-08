@@ -39,6 +39,7 @@ ColumnLayout {
     onFavoriteChanged: { ++generation; loading = false; rows = []; if (visible) load(false) }
     Connections { target: root.service; function onReadyChanged() { if (root.visible && root.service.ready) root.load(false) } }
     NativeField {
+        editMenuLanguage: root.service.language
         objectName: "recordsSearch"; visible: !root.favorite; Layout.fillWidth: true
         placeholderText: root.tr("search"); maximumLength: 200
         onTextEdited: { root.search=text; searchDelay.restart() }
@@ -85,7 +86,7 @@ ColumnLayout {
                         spacing: Commons.Style.spacing.sm
                         Ui.PanelSeparator { Layout.fillWidth: true; foreground: Commons.Color.popups.text }
                         NativeText { text: record.modelData.text; Layout.fillWidth: true; maximumLineCount: record.expanded ? 2147483647 : 3; elide: Text.ElideRight; font.bold: true }
-                        NativeArea { visible: !record.expanded || !(record.modelData.details || []).length; text: record.modelData.result; Layout.fillWidth: true; readOnly: true; padding: 0; background: null; clip: true; implicitHeight: record.expanded ? contentHeight : Math.min(contentHeight, Commons.Style.space(140)) }
+                        NativeArea { editMenuLanguage: root.service.language; visible: !record.expanded || !(record.modelData.details || []).length; text: record.modelData.result; Layout.fillWidth: true; readOnly: true; padding: 0; background: null; clip: true; implicitHeight: record.expanded ? contentHeight : Math.min(contentHeight, Commons.Style.space(140)) }
                         NativeButton { objectName: "record.expand."+record.modelData.id; text: root.tr(record.expanded ? "collapse" : "viewResults"); focusable: true; onClicked: record.expanded=!record.expanded }
                         Repeater {
                             model: record.expanded ? record.modelData.details || [] : []

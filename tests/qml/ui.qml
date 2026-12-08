@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Window
 import QtTest
 import Quickshell
@@ -152,6 +153,27 @@ ShellRoot {
         {name:"rule-dropdown-and-save",run:function() { choose("rule.to.0","fr"); click("rule.save"); waitFor(function() { return !item("settingsView").saving },"Rules not saved"); check(service.settings.routing.rules[0].to === "fr","Edited rule not persisted") }},
         {name:"failed-rule-save-keeps-draft",run:function() { rpc("tests.mode",{mode:"reject_save"}); choose("rule.to.0","de"); click("rule.save"); waitFor(function() { return !item("settingsView").saving },"Failed save remained busy"); check(item("settingsView").routingRules[0].to === "de" && service.settings.routing.rules[0].to === "fr","Failed save lost draft or changed document"); rpc("tests.mode",{mode:""}); click("rule.save"); waitFor(function() { return !item("settingsView").saving },"Rules save failed") }},
         {name:"ai-key-masking-and-save",run:function() { click("ai.enabled"); check(item("ai.form").visible,"AI form did not open"); edit("ai.model","fixture-model"); edit("ai.key","synthetic-key"); check(item("ai.key").echoMode === TextInput.Password,"Key not masked"); click("ai.save"); waitFor(function() { return !item("settingsView").saving },"AI save stuck"); check(service.settings.ai.model === "fixture-model" && service.settings.ai.has_api_key && item("ai.key").text === "","AI config or key cleanup failed") }},
+        {name:"settings-text-menu-follows-theme-and-keeps-password-masked",run:function() {
+            edit("ai.key","menu-fixture")
+            var field=item("ai.key")
+            field.selectAll()
+            driver.mouseClick(field,field.width/2,field.height/2,Qt.RightButton,Qt.NoModifier,0)
+            var menu=field.ContextMenu.menu
+            waitFor(function() { return menu && menu.opened },"Text menu did not open")
+            check(menu.objectName==="nativeTextEditMenu" && menu.popupType===Popup.Item,"Expected the themed in-window menu")
+            var enabled={}
+            for (var index=0; index<menu.count; index++) {
+                var row=menu.itemAt(index)
+                if (!row || !row.text) continue
+                check(!row.icon.name && row.contentItem.textFormat===Text.PlainText,"Menu uses themed icons or rich text")
+                enabled[row.text]=row.enabled
+            }
+            check(enabled[service.tr("copy")]===false && enabled[service.tr("cut")]===false,"Masked key can be copied or cut")
+            check(enabled[service.tr("deleteSelection")]===true,"Masked key selection cannot be deleted")
+            driver.keyClick(Qt.Key_Escape)
+            waitFor(function() { return !menu.visible },"Escape did not close the text menu")
+            field.clear()
+        }},
         {name:"ai-disable-persists-and-preserves-credentials",run:function() { click("ai.enabled"); waitFor(function() { return !item("settingsView").saving },"AI disable stuck"); check(!service.settings.ai.enabled && !item("ai.form").visible && service.settings.ai.has_api_key && service.settings.ai.model === "fixture-model","AI disable lost credentials or did not persist") }},
         {name:"ai-enable-reopens-preserved-form",run:function() { click("ai.enabled"); check(item("ai.form").visible && item("ai.model").text === "fixture-model","AI form lost saved model"); click("ai.save"); waitFor(function() { return !item("settingsView").saving },"AI enable stuck"); check(service.settings.ai.enabled && service.settings.ai.has_api_key,"AI enable failed") }},
         {name:"ai-endpoint-change-clears-saved-key",run:function() { edit("ai.endpoint","https://provider-b.example/v1"); check(item("ai.keyResetHint").visible && item("ai.key").placeholderText === service.tr("keyEmpty"),"Endpoint change did not warn or clear key hint"); click("ai.save"); waitFor(function() { return !item("settingsView").saving },"AI endpoint change save stuck"); check(!service.settings.ai.has_api_key,"Changing AI endpoint retained old provider key"); edit("ai.endpoint","http://localhost:11434/v1"); edit("ai.key","synthetic-key"); click("ai.save"); waitFor(function() { return !item("settingsView").saving },"Restore AI fixture failed"); check(service.settings.ai.has_api_key,"Restoring AI fixture key failed") }},

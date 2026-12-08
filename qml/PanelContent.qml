@@ -101,6 +101,7 @@ Ui.BorderSurface {
                     ScrollBar.horizontal: NativeScrollBar { policy: ScrollBar.AlwaysOff }
                     NativeArea {
                         id: input
+                        editMenuLanguage: frame.controller.language
                         objectName: "translationInput"
                         width: parent.width
                         text: frame.controller.service ? frame.controller.service.text : ""

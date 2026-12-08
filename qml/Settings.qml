@@ -35,6 +35,7 @@ Flickable {
     contentHeight: column.implicitHeight
     boundsBehavior: Flickable.StopAtBounds; clip: true
     ScrollBar.vertical: NativeScrollBar {}
+    readonly property string editMenuLanguage: service ? service.language : "en"
     function tr(key) { return service ? service.tr(key) : Strings.text(key, "en") }
     function loadRouting() {
         if (routingDirty || !document.routing) return
@@ -177,11 +178,11 @@ Flickable {
             objectName: "ai.form"
             visible: root.aiChecked; Layout.fillWidth: true; spacing: Commons.Style.spacing.md
             NativeText { text: root.tr("endpoint"); Layout.fillWidth: true }
-            NativeField { id: endpoint; objectName: "ai.endpoint"; Layout.fillWidth: true; text: root.aiEndpoint; placeholderText: "https://…/v1"; onTextEdited: { root.aiDirty = true; root.aiEndpoint = text } }
+            NativeField { id: endpoint; editMenuLanguage: root.editMenuLanguage; objectName: "ai.endpoint"; Layout.fillWidth: true; text: root.aiEndpoint; placeholderText: "https://…/v1"; onTextEdited: { root.aiDirty = true; root.aiEndpoint = text } }
             NativeText { text: root.tr("model"); Layout.fillWidth: true }
-            NativeField { id: model; objectName: "ai.model"; Layout.fillWidth: true; text: root.aiModel; onTextEdited: { root.aiDirty = true; root.aiModel = text } }
+            NativeField { id: model; editMenuLanguage: root.editMenuLanguage; objectName: "ai.model"; Layout.fillWidth: true; text: root.aiModel; onTextEdited: { root.aiDirty = true; root.aiModel = text } }
             NativeText { text: root.tr("apiKey"); Layout.fillWidth: true }
-            NativeField { id: aiKey; objectName: "ai.key"; Layout.fillWidth: true; password: true; placeholderText: root.tr(root.document.ai && root.document.ai.has_api_key && !root.aiEndpointChanged ? "keyStored" : "keyEmpty") }
+            NativeField { id: aiKey; editMenuLanguage: root.editMenuLanguage; objectName: "ai.key"; Layout.fillWidth: true; password: true; placeholderText: root.tr(root.document.ai && root.document.ai.has_api_key && !root.aiEndpointChanged ? "keyStored" : "keyEmpty") }
             NativeText {
                 objectName: "ai.keyResetHint"
                 visible: !!root.document.ai && root.document.ai.has_api_key === true && root.aiEndpointChanged
@@ -208,7 +209,7 @@ Flickable {
             visible: root.officialChecked; Layout.fillWidth: true; spacing: Commons.Style.spacing.md
             NativeToggle { id: pro; objectName: "official.pro"; label: root.tr("pro"); Layout.fillWidth: true; checked: root.document.official ? root.document.official.pro === true : false; onClicked: { root.officialDirty = true; checked = !checked } }
             NativeText { text: root.tr("apiKey"); Layout.fillWidth: true }
-            NativeField { id: officialKey; objectName: "official.key"; Layout.fillWidth: true; password: true; placeholderText: root.tr(root.document.official && root.document.official.has_api_key ? "keyStored" : "apiKey"); onTextEdited: root.officialDirty = true }
+            NativeField { id: officialKey; editMenuLanguage: root.editMenuLanguage; objectName: "official.key"; Layout.fillWidth: true; password: true; placeholderText: root.tr(root.document.official && root.document.official.has_api_key ? "keyStored" : "apiKey"); onTextEdited: root.officialDirty = true }
             NativeToggle { visible: !!root.document.official && root.document.official.has_api_key === true; label: root.tr("deleteKey"); Layout.fillWidth: true; checked: root.clearOfficialKey; onClicked: { root.officialDirty = true; root.clearOfficialKey = !root.clearOfficialKey } }
             NativeButton { foreground: Commons.Color.popups.text;
                 objectName: "official.save"
@@ -244,6 +245,7 @@ Flickable {
                 Layout.fillWidth: true; spacing: Commons.Style.spacing.xs
                 NativeText { text: root.tr(shortcut.modelData.label); Layout.fillWidth: true }
                 NativeField {
+                    editMenuLanguage: root.editMenuLanguage
                     objectName: "shortcut." + shortcut.modelData.id
                     Layout.fillWidth: true
                     text: root.draftShortcuts[shortcut.modelData.id] || ""

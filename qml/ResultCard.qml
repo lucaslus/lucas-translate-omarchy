@@ -77,6 +77,7 @@ Ui.BorderSurface {
             }
         }
         NativeArea {
+            editMenuLanguage: root.service.language
             objectName: "resultText." + root.card.service
             visible: !!text && (!root.card.pending || !!root.card.streaming) && !Model.repeatsDictionary(root.card)
             text: Model.translated(root.card)
