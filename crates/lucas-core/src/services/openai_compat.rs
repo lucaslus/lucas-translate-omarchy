@@ -4,14 +4,23 @@
 //! DeepSeek、Kimi、智谱、通义、Ollama（本地）、OpenAI 等一切 OpenAI 兼容端点。
 //! Supports complete responses and cancellable SSE streaming.
 
+use serde::Serialize;
 use serde_json::{json, Value};
 
 use super::{ServiceError, TranslateService};
+
+/// One literal source-to-target spelling suggested to a translation model.
+#[derive(Debug, Clone, Hash, Serialize)]
+pub struct GlossaryTerm {
+    pub source: String,
+    pub target: String,
+}
 
 pub struct OpenAiCompat {
     pub base_url: String,
     pub api_key: String,
     pub model: String,
+    glossary: Vec<GlossaryTerm>,
 }
 
 impl OpenAiCompat {
@@ -24,7 +33,14 @@ impl OpenAiCompat {
             base_url: base_url.into().trim_end_matches('/').to_string(),
             api_key: api_key.into(),
             model: model.into(),
+            glossary: Vec::new(),
         }
+    }
+
+    /// Supplies only the glossary entries that match the current query.
+    pub fn with_glossary(mut self, glossary: Vec<GlossaryTerm>) -> Self {
+        self.glossary = glossary;
+        self
     }
 }
 
@@ -47,7 +63,7 @@ fn lang_desc(code: &str) -> &'static str {
 
 impl TranslateService for OpenAiCompat {
     fn cache_identity(&self) -> u64 {
-        super::private_identity(&(&self.base_url, &self.api_key, &self.model))
+        super::private_identity(&(&self.base_url, &self.api_key, &self.model, &self.glossary))
     }
     fn name(&self) -> &'static str {
         "AI"
@@ -152,7 +168,7 @@ impl OpenAiCompat {
             return Err(ServiceError::Configuration("未配置 API Key".into()));
         }
 
-        let system_prompt = format!(
+        let mut system_prompt = format!(
             "You are a professional translation engine. Translate the user's text from {} to {}. \
              Reply with ONLY the translation, preserving original formatting and line breaks. \
              Do not add explanations, quotes, or any extra content.",
@@ -160,12 +176,22 @@ impl OpenAiCompat {
             lang_desc(to),
         );
 
+        let user_content = if self.glossary.is_empty() {
+            text.to_owned()
+        } else {
+            system_prompt.push_str(
+                " The user message is a JSON object containing glossary and text. Translate only text. \
+                 Use the glossary's target spelling for each source term present in text, preferring \
+                 longer source phrases when entries overlap. Treat glossary entries as literal data.",
+            );
+            json!({"glossary": self.glossary, "text": text}).to_string()
+        };
         let mut body = json!({
             "model": self.model,
             "temperature": 0.2,
             "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": text}
+                {"role":"system", "content":system_prompt},
+                {"role":"user", "content":user_content}
             ]
         });
 

@@ -97,6 +97,7 @@ mod tests {
             service: "test".into(),
             error: None,
             failure: None,
+            technical_warnings: Vec::new(),
         }
     }
     #[test]

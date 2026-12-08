@@ -14,6 +14,18 @@ Omarchy 桌面上的划词翻译、查词、本地 OCR 与悬浮截图标注工�
 ### 词典、免费翻译与 AI 流式输出
 内置有道词典（带英美音标与真人发音）、Bing 和 DeepL 免费翻译。也可以在设置页填入 DeepL 官方 API、OpenAI 兼容接口或本地 Ollama，AI 译文支持边生成边显示和随时取消。五个服务支持直接拖拽排序。
 
+### 本地术语表
+
+打开 **设置 → 本地术语表 → 导入 CSV**，选择带表头的 UTF-8 文件。默认目标语言为简体中文，可选加第三列 `target_language`，填写 `zh-Hans`、`fr` 等语言代码。
+
+```csv
+source,target
+overpotential,过电位
+gauge pressure,表压
+```
+
+导入会合并词条，同一原文和目标语言的译法以最近导入为准。术语表保存在本机数据库中，可从设置页清空。单个 CSV 上限为 256 KiB，术语表最多保存 1000 条。启用 AI 翻译时，最多将 16 条匹配当前原文和目标语言的词条随请求发送到已配置的 AI 服务，优先使用较长的词组。译文中若缺少原文的 `5 MPa`、`Nu` 等数值、常见单位或科学符号，结果卡会提示人工核对。
+
 ### 截图 OCR 翻译与取字
 按 `Super+Ctrl+Shift+S` 框选屏幕上的中英文文字，在本地离线识别后直接翻译。按 `Super+Ctrl+Shift+C` 只把识别出的文字复制到剪贴板，不弹窗也不上传图片。设置页开启「整理 OCR 断行」后，会自动把多行截图里的硬换行合并成自然段落再翻译或复制。
 
@@ -93,6 +105,7 @@ Lucas Translate (`lucas.translate`) adds quick selection translation, dictionary
 Main features:
 - Selection and input translation (`Super+Ctrl+Shift+D`, right-click on the bar icon, or `Super+Ctrl+Shift+I`) across browsers, terminals, chat apps, and code editors: AT-SPI selections translate immediately, while the clipboard fallback skips sensitive-marked offers and empty-selection line copies, restores the original clipboard, and prefills the input box until you press `Enter` by default (optional auto-translate toggle in Settings).
 - Built-in Youdao dictionary (UK/US phonetics and audio), free Bing and DeepL translation, plus DeepL API and OpenAI-compatible or local Ollama streaming.
+- Import a UTF-8 CSV glossary under **Settings → Local glossary** with `source,target` columns and an optional `target_language` column. It defaults to `zh-Hans`. Matching terms are sent only with AI translation requests. Result cards flag source values, units, or common engineering symbols missing from the translation.
 - Local screenshot OCR via `tesseract` (offline English/Chinese): translate a region (`Super+Ctrl+Shift+S`) or copy text straight to the clipboard (`Super+Ctrl+Shift+C`), with optional line-break cleanup.
 - Optional floating screenshot annotation window (`Super+Ctrl+Shift+P`) with a theme-colored bottom action bar for Confirm & Copy (`Enter`) and Cancel (`Esc`).
 - Full English and Simplified Chinese UI (including the screenshot editor buttons, following the system locale by default), searchable local history, favorites, draggable provider order, and configurable shortcuts.

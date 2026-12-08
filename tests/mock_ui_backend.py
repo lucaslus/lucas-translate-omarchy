@@ -21,6 +21,7 @@ history = [{'id':i, 'text':'record ' + str(i), 'result':'translated record ' + s
 for row in history:
     row['details'] = [{'service':provider,'text':row['text'],'paragraphs':[row['result']],'error':None,'detected_from':'en','detected_to':'zh-Hans'} for provider in ['Bing','AI']]
 favorites = []
+glossary_count = 0
 counts = {}
 last = {}
 mode = ''
@@ -53,6 +54,8 @@ def translate(identity, params):
                 'detected_from':'en','detected_to':'zh-Hans','error':'fixture unavailable' if error else None}
         if service == 'YoudaoDict':
             data['dict'] = {'word':params['text'],'meanings':[['int.','fixture meaning']], 'uk_phonetic':'həˈləʊ','uk_speech':'https://dict.youdao.com/dictvoice?audio=hello&type=1'}
+        if service == 'Bing' and params['text'] == 'technical review':
+            data['technical_warnings'] = ['5 MPa', 'Nu']
         event(identity,'result',data); results.append(data)
     event(identity,'done',{})
     if not params.get('only'):
@@ -75,6 +78,14 @@ for line in sys.stdin:
         pass
     elif method == 'settings':
         reply(identity,state)
+    elif method == 'glossary.status':
+        reply(identity, {'count': glossary_count})
+    elif method == 'glossary.import':
+        glossary_count = 2
+        reply(identity, {'count': glossary_count})
+    elif method == 'glossary.clear':
+        glossary_count = 0
+        reply(identity, {'count': glossary_count})
     elif method in ['preferences.save','routing.save','ai.save','official.save','service.set','usage.save']:
         if mode == 'reject_save':
             reply(identity,error='fixture rejected save'); continue

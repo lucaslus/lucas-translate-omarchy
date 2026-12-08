@@ -22,6 +22,7 @@ class Provider(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        self.server.requests.put(body)
         text = body['messages'][-1]['content']
         if text in ['stream fixture','broken stream fixture','slow stream fixture','limited stream fixture']:
             self.send_response(200); self.send_header('Content-Type','text/event-stream'); self.send_header('Connection','close'); self.end_headers()
@@ -35,7 +36,8 @@ class Provider(http.server.BaseHTTPRequestHandler):
                 if text!='broken stream fixture': self.wfile.write(b'data: [DONE]\n\n'); self.wfile.flush()
             except (BrokenPipeError,ConnectionResetError): pass
             return
-        data = json.dumps({'choices': [{'message': {'content': 'translated: ' + text}}]}).encode()
+        result = self.server.translation or 'translated: ' + text
+        data = json.dumps({'choices': [{'message': {'content': result}}]}).encode()
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(data)))
@@ -48,6 +50,8 @@ class NativeBackend(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory(prefix='lucas-native-backend-test-')
         self.home = Path(self.directory.name)
         self.provider = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Provider)
+        self.provider.requests = queue.Queue()
+        self.provider.translation = None
         threading.Thread(target=self.provider.serve_forever, daemon=True).start()
         data = self.home / '.local/share/lucas-translate-omarchy'
         data.mkdir(parents=True)
@@ -125,14 +129,77 @@ class NativeBackend(unittest.TestCase):
         history = self.call('history.list')
         self.assertEqual(history[0]['text'], 'quotes " and\nnewlines')
 
-    def translation(self,text):
-        identity=self.send('translate',{'text':text,'from':'en','to':'zh-Hans'})
+    def translation(self, text, to='zh-Hans'):
+        identity = self.send('translate', {'text': text, 'from': 'en', 'to': to})
         events=[]
         while True:
             message=self.messages.get(timeout=8)
             if message.get('event')=='translation' and message['data']['request_id']==identity:
                 events.append(message['data'])
                 if events[-1]['kind']=='done': return events
+
+    def test_glossary_matches_only_current_text_and_target_and_updates_ai_cache(self):
+        csv_path = self.home / 'battery terms.csv'
+        csv_path.write_text(
+            '\ufeffsource,target,target_language\r\n'
+            'overpotential,过电位,zh-Hans\r\n'
+            'gauge pressure,"表压, 相对压力",zh-Hans\r\n'
+            'overpotential,surtension,fr\r\n'
+            'potential,电势,zh-Hans\r\n'
+            'unused,未使用,zh-Hans\r\n', encoding='utf-8')
+        self.assertEqual(self.call('glossary.status'), {'count': 0})
+        self.assertEqual(self.call('glossary.import', {'url': csv_path.as_uri()}), {'count': 5})
+
+        source = 'OVERPOTENTIAL and gauge pressure at 5 MPa change Nu.'
+        self.provider.translation = '过电位和表压在 7 kPa 时改变 Re。'
+        events = self.translation(source)
+        result = next(event['data'] for event in events if event['kind'] == 'result')
+        self.assertEqual(result['technical_warnings'], ['5 MPa', 'Nu'])
+        self.assertEqual(self.call('history.list')[0]['details'][0]['technical_warnings'], ['5 MPa', 'Nu'])
+        messages = self.provider.requests.get(timeout=2)['messages']
+        self.assertEqual(messages[-1]['role'], 'user')
+        prompt = json.loads(messages[-1]['content'])
+        self.assertEqual(prompt['text'], source)
+        self.assertCountEqual(prompt['glossary'], [
+            {'source': 'overpotential', 'target': '过电位'},
+            {'source': 'gauge pressure', 'target': '表压, 相对压力'},
+        ])
+
+        csv_path.write_text('source,target\nOVERPOTENTIAL,超电势\n', encoding='utf-8')
+        self.assertEqual(self.call('glossary.import', {'url': csv_path.as_uri()}), {'count': 5})
+        self.translation(source)
+        updated = self.provider.requests.get(timeout=2)['messages']
+        self.assertIn({'source': 'OVERPOTENTIAL', 'target': '超电势'},
+                      json.loads(updated[-1]['content'])['glossary'])
+
+        self.translation(source, to='fr')
+        french = self.provider.requests.get(timeout=2)['messages']
+        self.assertEqual(json.loads(french[-1]['content'])['glossary'],
+                         [{'source': 'overpotential', 'target': 'surtension'}])
+        self.assertEqual(self.call('glossary.clear'), {'count': 0})
+        self.translation(source)
+        self.assertEqual(self.provider.requests.get(timeout=2)['messages'][-1]['content'], source)
+
+    def test_invalid_glossary_imports_preserve_previous_terms(self):
+        csv_path = self.home / 'glossary.csv'
+        csv_path.write_text('source,target\noverpotential,过电位\n', encoding='utf-8')
+        self.call('glossary.import', {'url': csv_path.as_uri()})
+        for data in [
+            b'source,target\noverpotential,updated\nbad row\n',
+            b'source,target,target_language\noverpotential,replacement,unknown\n',
+            b'source,target\noverpotential,\xff\n',
+            b'source,target\n' + b'x' * (256 * 1024),
+        ]:
+            with self.subTest(prefix=data[:45]):
+                csv_path.write_bytes(data)
+                rejected = self.reply(self.send('glossary.import', {'url': csv_path.as_uri()}))
+                self.assertFalse(rejected['ok'], rejected)
+                self.assertEqual(self.call('glossary.status'), {'count': 1})
+        self.assertFalse(self.reply(self.send('glossary.import', {'url': 'https://example.invalid/terms.csv'}))['ok'])
+        self.translation('overpotential')
+        messages = self.provider.requests.get(timeout=2)['messages']
+        self.assertEqual(json.loads(messages[-1]['content'])['glossary'],
+                         [{'source': 'overpotential', 'target': '过电位'}])
 
     def test_streaming_is_incremental_and_utf8_safe(self):
         events=self.translation('stream fixture')

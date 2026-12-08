@@ -86,6 +86,13 @@ Ui.BorderSurface {
             Layout.fillWidth: true
             implicitHeight: contentHeight
         }
+        NativeText {
+            objectName: "technicalReview." + root.card.service
+            visible: !root.card.pending && !root.card.error && !!root.card.technical_warnings && root.card.technical_warnings.length > 0
+            text: visible ? root.service.tr("technicalReview").replace("%1", root.card.technical_warnings.join(" · ")) : ""
+            color: Commons.Color.warning
+            Layout.fillWidth: true
+        }
         Flow {
             visible: !!root.card.dictionary_help
             spacing: Commons.Style.spacing.sm; Layout.fillWidth: true

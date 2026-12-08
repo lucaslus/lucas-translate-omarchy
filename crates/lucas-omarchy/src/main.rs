@@ -3,6 +3,7 @@ mod config;
 mod db;
 mod desktop;
 mod diagnostics;
+mod glossary;
 mod ocr_text;
 mod protocol;
 mod provider_guard;
@@ -10,6 +11,7 @@ mod result_cache;
 mod selection;
 mod services;
 mod storage;
+mod technical;
 mod translation;
 
 use protocol::{EventSink, Request};
@@ -68,6 +70,9 @@ fn command(request: Request) -> Result<Value, String> {
     match request.method.as_str() {
         "settings" => settings(),
         "catalog" => Ok(json!(translation::catalog())),
+        "glossary.status" => Ok(json!({"count":glossary::count()?})),
+        "glossary.import" => Ok(json!({"count":glossary::import(string(&p, "url")?)?})),
+        "glossary.clear" => Ok(json!({"count":glossary::clear()?})),
         "service.order" => {
             Ok(json!({"order":config::save_service_order(decode(p["order"].clone())?)?}))
         }
@@ -146,10 +151,10 @@ async fn dispatch(request: Request, sink: EventSink, plugin: PathBuf) {
     let id = request.id.clone();
     let result = match request.method.as_str() {
         "translate" => decode::<Query>(request.params).and_then(|q| {
-            const LANGS: &[&str] = &[
-                "auto", "zh-Hans", "zh-Hant", "en", "ja", "ko", "fr", "de", "ru", "es",
-            ];
-            if !LANGS.contains(&q.from.as_str()) || !LANGS.contains(&q.to.as_str()) {
+            if [&q.from, &q.to]
+                .into_iter()
+                .any(|lang| lang != "auto" && !config::LANGUAGES.contains(&lang.as_str()))
+            {
                 return Err("Unsupported language".into());
             }
             translation::start(sink.clone(), id.clone(), q.text, q.from, q.to, q.only)?;

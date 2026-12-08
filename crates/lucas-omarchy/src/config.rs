@@ -564,15 +564,16 @@ pub fn set_service(id: &str, enabled: bool) -> Result<ServiceToggles, String> {
         Ok(s.load()?.services)
     })
 }
+pub const LANGUAGES: &[&str] = &[
+    "zh-Hans", "zh-Hant", "en", "ja", "ko", "fr", "de", "ru", "es",
+];
+
 pub fn save_routing(c: RoutingConfig) -> Result<(), String> {
-    const LANGS: &[&str] = &[
-        "zh-Hans", "zh-Hant", "en", "ja", "ko", "fr", "de", "ru", "es",
-    ];
     let mut seen = std::collections::HashSet::new();
-    if !LANGS.contains(&c.fallback.as_str())
+    if !LANGUAGES.contains(&c.fallback.as_str())
         || c.rules.iter().any(|r| {
-            !LANGS.contains(&r.from.as_str())
-                || !LANGS.contains(&r.to.as_str())
+            !LANGUAGES.contains(&r.from.as_str())
+                || !LANGUAGES.contains(&r.to.as_str())
                 || r.from == r.to
                 || !seen.insert(&r.from)
         })

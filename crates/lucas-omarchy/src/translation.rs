@@ -3,7 +3,7 @@ use crate::protocol::EventSink;
 use crate::{
     config, db,
     diagnostics::{self, Event, Record},
-    provider_guard,
+    glossary, provider_guard, technical,
 };
 use lucas_core::{
     services::{FailureInfo, ServiceError, TranslateService},
@@ -193,9 +193,29 @@ async fn run(
     if token.is_cancelled() {
         return Ok(());
     }
-    let mut services = tokio::task::spawn_blocking(move || crate::build_services(&ai, &toggles))
-        .await
-        .map_err(|_| "加载服务失败")?;
+    let (source, target, detection) = resolve_languages(&text, &from, &to, &routing);
+    let terms = if ai.enabled && only.as_deref().is_none_or(|name| name == "AI") {
+        let (query, language) = (text.clone(), target.clone());
+        match tokio::task::spawn_blocking(move || glossary::matching(&query, &language)).await {
+            Ok(Ok(terms)) => terms,
+            _ => {
+                emit(
+                    app,
+                    token,
+                    id,
+                    "warning",
+                    json!({"message":"Could not load glossary","code":"glossary_unavailable"}),
+                );
+                Vec::new()
+            }
+        }
+    } else {
+        Vec::new()
+    };
+    let mut services =
+        tokio::task::spawn_blocking(move || crate::build_services(&ai, &toggles, terms))
+            .await
+            .map_err(|_| "加载服务失败")?;
     let usage = tokio::task::spawn_blocking(config::load_usage)
         .await
         .map_err(|_| "读取设置失败")??;
@@ -212,7 +232,6 @@ async fn run(
     if services.is_empty() {
         return Err("没有启用的翻译服务，请在偏好设置中开启并完成配置".into());
     }
-    let (source, target, detection) = resolve_languages(&text, &from, &to, &routing);
     emit(
         app,
         token,
@@ -351,6 +370,7 @@ fn query_with_progress(
                 None
             };
             let paragraphs = output.paragraphs;
+            let technical_warnings = technical::missing_tokens(text, &paragraphs);
             QueryResult {
                 text: text.into(),
                 detected_from: provider_source.unwrap_or(source).into(),
@@ -363,6 +383,7 @@ fn query_with_progress(
                 service: service.name().into(),
                 error: None,
                 failure: None,
+                technical_warnings,
             }
         }
         Ok(_) => failure(
@@ -415,6 +436,7 @@ fn failed_result(
         service: service.into(),
         error: Some(info.code.message().into()),
         failure: Some(info),
+        technical_warnings: Vec::new(),
     }
 }
 #[cfg(test)]
@@ -486,6 +508,7 @@ mod tests {
         let services = crate::build_services(
             &config::AiConfig::default(),
             &config::ServiceToggles::default(),
+            Vec::new(),
         );
         assert_eq!(
             services.len(),
@@ -502,7 +525,7 @@ mod tests {
             error: Some("钥匙串不可用".into()),
             ..Default::default()
         };
-        let services = crate::build_services(&ai, &config::ServiceToggles::default());
+        let services = crate::build_services(&ai, &config::ServiceToggles::default(), Vec::new());
         assert_eq!(services.len(), 4); // Three free providers plus independently failing AI.
         let service = services.into_iter().find(|s| s.name() == "AI").unwrap();
         let r = query(service, "test", "en", "en", "ja");

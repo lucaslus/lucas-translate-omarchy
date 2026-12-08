@@ -174,6 +174,7 @@ pub fn dict_route_with_source(
         service: "YoudaoDict".into(),
         error: None,
         failure: None,
+        technical_warnings: Vec::new(),
     })
 }
 
@@ -236,6 +237,7 @@ pub fn route_all(
                         service: svc.name().into(),
                         error: None,
                         failure: None,
+                        technical_warnings: Vec::new(),
                     })
                 })
             })

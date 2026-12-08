@@ -59,5 +59,8 @@ pub struct QueryResult {
     /// Structured, privacy-safe metadata for recovery UI and diagnostics.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<services::FailureInfo>,
+    /// Source values or symbols that need checking against the translation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub technical_warnings: Vec<String>,
 }
 pub mod http;

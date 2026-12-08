@@ -202,6 +202,7 @@ Flickable {
                 }
             }
         }
+        GlossarySettings { service: root.service; Layout.fillWidth: true }
         NativeSectionHeader { text: root.tr("official"); visible: root.officialChecked; color: Theme.secondary(Commons.Color.muted,Commons.Color.popups.text,Commons.Color.popups.background); Layout.fillWidth: true }
         ColumnLayout {
             objectName: "official.form"
