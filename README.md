@@ -14,6 +14,8 @@ Omarchy 桌面上的划词翻译、查词、本地 OCR 与悬浮截图标注工�
 ### 词典、免费翻译与 AI 流式输出
 内置有道词典（带英美音标与真人发音）、Bing 和 DeepL 免费翻译。也可以在设置页填入 DeepL 官方 API、OpenAI 兼容接口或本地 Ollama，AI 译文支持边生成边显示和随时取消。五个服务支持直接拖拽排序。
 
+新安装默认使用单引擎，每次只调用列表中排在最前的已启用服务。点「对比译文」可调用其余已启用的服务，并把译文加到当前结果中。已有用户升级后默认继续并行使用已启用的服务，可在「设置 → 翻译服务 → 翻译模式」切换。
+
 ### 截图 OCR 翻译与取字
 按 `Super+Ctrl+Shift+S` 框选屏幕上的中英文文字，在本地离线识别后直接翻译。按 `Super+Ctrl+Shift+C` 只把识别出的文字复制到剪贴板，不弹窗也不上传图片。设置页开启「整理 OCR 断行」后，会自动把多行截图里的硬换行合并成自然段落再翻译或复制。
 
@@ -93,6 +95,7 @@ Lucas Translate (`lucas.translate`) adds quick selection translation, dictionary
 Main features:
 - Selection and input translation (`Super+Ctrl+Shift+D`, right-click on the bar icon, or `Super+Ctrl+Shift+I`) across browsers, terminals, chat apps, and code editors: AT-SPI selections translate immediately, while the clipboard fallback skips sensitive-marked offers and empty-selection line copies, restores the original clipboard, and prefills the input box until you press `Enter` by default (optional auto-translate toggle in Settings).
 - Built-in Youdao dictionary (UK/US phonetics and audio), free Bing and DeepL translation, plus DeepL API and OpenAI-compatible or local Ollama streaming.
+- New profiles use the first enabled engine in the service order. **Compare translations** requests the remaining enabled engines and adds their results to the current view. Existing profiles keep their multi-engine default. Switch modes under **Settings → Translation services → Translation mode**.
 - Local screenshot OCR via `tesseract` (offline English/Chinese): translate a region (`Super+Ctrl+Shift+S`) or copy text straight to the clipboard (`Super+Ctrl+Shift+C`), with optional line-break cleanup.
 - Optional floating screenshot annotation window (`Super+Ctrl+Shift+P`) with a theme-colored bottom action bar for Confirm & Copy (`Enter`) and Cancel (`Esc`).
 - Full English and Simplified Chinese UI (including the screenshot editor buttons, following the system locale by default), searchable local history, favorites, draggable provider order, and configurable shortcuts.

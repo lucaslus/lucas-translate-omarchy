@@ -120,6 +120,29 @@ Flickable {
             }
         }
         NativeSectionHeader { color: Theme.secondary(Commons.Color.muted, Commons.Color.popups.text, Commons.Color.popups.background); text: root.tr("services"); Layout.fillWidth: true }
+        NativeDropdown {
+            id: translationMode
+            objectName: "translationMode"
+            visible: !!root.service && !!root.service.translationMode
+            enabled: !!root.service && root.service.ready && !root.saving
+            Layout.fillWidth: true
+            label: root.tr("translationMode")
+            value: root.service && root.service.translationMode || "multi"
+            options: [{value:"single",label:root.tr("singleEngine")},{value:"multi",label:root.tr("multiEngine")}]
+            onChanged: function(value) {
+                root.saving = true
+                root.service.save("translation.mode.save", {mode:value}, function() {
+                    root.saving = false
+                    translationMode.value = Qt.binding(function() { return root.document.translation_mode || "multi" })
+                })
+            }
+        }
+        NativeText {
+            visible: !!root.service && root.service.translationMode === "single"
+            text: root.tr("singleEngineHelp")
+            secondary: true
+            Layout.fillWidth: true
+        }
         ServiceList {
             service: root.service; viewport: root; enabledFor: root.providerEnabled
             Layout.fillWidth: true; enabled: !root.saving && !!root.service && root.service.ready

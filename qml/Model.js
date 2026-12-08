@@ -26,8 +26,20 @@ function providerLabel(provider, language) {
     return provider
 }
 
-function start(cards, services, only) {
-    var next = only ? cards.filter(function(card) { return card.service !== only }) : []
+function enabledProviders(settings) {
+    var services = settings.services || {}
+    var enabled = {
+        YoudaoDict: services.youdao,
+        DeepLApi: settings.official && settings.official.enabled,
+        AI: settings.ai && settings.ai.enabled,
+        Bing: services.bing,
+        DeepLFree: services.deepl
+    }
+    return defaultOrder().filter(function(provider) { return enabled[provider] === true })
+}
+
+function start(cards, services, append) {
+    var next = append ? cards.filter(function(card) { return services.indexOf(card.service) < 0 }) : []
     services.forEach(function(service) {
         next.push({service: service, pending: true, paragraphs: [], error: null})
     })

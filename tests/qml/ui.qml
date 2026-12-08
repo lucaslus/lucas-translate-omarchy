@@ -100,6 +100,37 @@ ShellRoot {
     }
     property var cases: [
         {name:"backend-ready-and-settings",run:function() { check(service.ready,"Backend not ready"); check(service.settings.preferences.language === "en","Settings missing") }},
+        {name:"single-engine-compare-preserves-result-and-source",run:function() {
+            page("settings")
+            click("service.deepl")
+            waitFor(function() { return !service.settings.services.deepl },"Failed to disable the third provider")
+            choose("translationMode","single")
+            waitFor(function() { return service.settings.translation_mode === "single" },"Single engine mode was not saved")
+            page("translate")
+            var historyCount=rpc("tests.state").history_count
+            edit("translationInput","quick test")
+            click("translateSubmit")
+            waitFor(function() { return !service.busy && service.cards.length === 1 },"Expected a single result")
+            check(service.cards[0].service === "YoudaoDict","First enabled engine was not used")
+            check(item("compareTranslations").visible,"Comparison was not offered")
+            edit("translationInput","edited query")
+            check(!item("compareTranslations").visible,"Edited input can still be sent for comparison")
+            edit("translationInput","quick test")
+            click("compareTranslations")
+            waitFor(function() { return !service.busy && service.cards.length === 2 },"Comparison did not append a result")
+            var after=rpc("tests.state")
+            var params=after.last["translate.compare"]
+            check(params.text === "quick test" && params.to === "zh-Hans" && params.exclude.length === 1 && params.exclude[0] === "YoudaoDict","Comparison used a different query or resent the first provider")
+            check(service.cards[0].paragraphs[0] === "translated: quick test" && service.cards[1].service === "Bing","Comparison lost the original result")
+            check(!item("compareTranslations").visible && after.history_count === historyCount+1,"Comparison remained available or duplicated history")
+            page("settings")
+            choose("translationMode","multi")
+            waitFor(function() { return service.settings.translation_mode === "multi" },"Multi-engine mode was not restored")
+            click("service.deepl")
+            waitFor(function() { return service.settings.services.deepl },"Third provider was not restored")
+            service.clear()
+            page("translate")
+        }},
         {name:"system-sans-serif-throughout-native-ui",run:function() {
             var count=0
             function inspect(value) {
